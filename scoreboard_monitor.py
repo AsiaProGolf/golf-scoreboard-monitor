@@ -53,6 +53,7 @@ import hashlib
 import json
 import os
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -87,6 +88,22 @@ def load_config(path):
     return cfg
 
 
+class _HTTPSRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if urllib.parse.urlsplit(newurl).scheme != "https":
+            raise urllib.error.URLError("Refusing non-HTTPS redirect")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _open_https(request, *, timeout):
+    """Open an HTTPS request without allowing redirects to other schemes."""
+    if request.type != "https":
+        raise urllib.error.URLError("Refusing non-HTTPS request")
+    return urllib.request.build_opener(_HTTPSRedirectHandler()).open(
+        request, timeout=timeout
+    )
+
+
 def fetch(event_id, shop_id):
     """Fetch the event profile and return its `data` object (a dict)."""
     query = urllib.parse.urlencode({"eventId": event_id, "shopId": shop_id})
@@ -95,7 +112,7 @@ def fetch(event_id, shop_id):
         url,
         headers={"Accept": "application/json", "User-Agent": "Mozilla/5.0"},
     )
-    with urllib.request.urlopen(req, timeout=30) as resp:
+    with _open_https(req, timeout=30) as resp:
         payload = json.load(resp)
     return payload.get("data", {}) or {}
 
@@ -139,7 +156,9 @@ def build_message(cfg, data, first_run):
         head = f"{label} — STATUS CHANGE:"
 
     notice_block = notice[:1500] if notice else "(no active notice)"
-    return f"{head}\n\n{notice_block}\n\n[event status {status} | current round {rname}]"
+    return (
+        f"{head}\n\n{notice_block}\n\n[event status {status} | current round {rname}]"
+    )
 
 
 def send_telegram(token, chat_id, text):
@@ -152,7 +171,7 @@ def send_telegram(token, chat_id, text):
             "disable_web_page_preview": "true",
         }
     ).encode("utf-8")
-    with urllib.request.urlopen(urllib.request.Request(url, data=body), timeout=30):
+    with _open_https(urllib.request.Request(url, data=body), timeout=30):
         pass
 
 
@@ -185,7 +204,9 @@ def resolve_state_path(args, config_path):
     """Default the state file next to the config file unless overridden."""
     if args.state:
         return args.state
-    return os.path.join(os.path.dirname(os.path.abspath(config_path)), DEFAULT_STATE_PATH)
+    return os.path.join(
+        os.path.dirname(os.path.abspath(config_path)), DEFAULT_STATE_PATH
+    )
 
 
 def main(argv=None):

@@ -1,7 +1,10 @@
 import hashlib
 import io
 import json
+import urllib.error
 import urllib.parse
+import urllib.request
+from http.client import HTTPMessage
 
 import pytest
 
@@ -68,13 +71,13 @@ def test_fetch_builds_encoded_request_and_returns_data(monkeypatch):
         def __exit__(self, *_args):
             return None
 
-    def fake_urlopen(request, timeout):
+    def fake_open(_opener, request, timeout):
         captured["url"] = request.full_url
         captured["headers"] = dict(request.header_items())
         captured["timeout"] = timeout
         return Response(b'{"data": {"notice": "Play suspended"}}')
 
-    monkeypatch.setattr(scoreboard_monitor.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(urllib.request.OpenerDirector, "open", fake_open)
 
     data = scoreboard_monitor.fetch("event id", "shop/3")
 
@@ -94,12 +97,40 @@ def test_fetch_normalizes_missing_or_null_data_to_empty_dict(monkeypatch):
             return None
 
     monkeypatch.setattr(
-        scoreboard_monitor.urllib.request,
-        "urlopen",
+        urllib.request.OpenerDirector,
+        "open",
         lambda *_args, **_kwargs: Response(b'{"data": null}'),
     )
 
     assert scoreboard_monitor.fetch("event", "shop") == {}
+
+
+@pytest.mark.parametrize("url", ["http://example.test/", "file:///example"])
+def test_open_https_rejects_non_https_requests(monkeypatch, url):
+    def unexpected_open(*args, **kwargs):
+        pytest.fail("A non-HTTPS request reached the opener")
+
+    monkeypatch.setattr(urllib.request.OpenerDirector, "open", unexpected_open)
+    with pytest.raises(urllib.error.URLError, match="non-HTTPS request"):
+        scoreboard_monitor._open_https(urllib.request.Request(url), timeout=30)
+
+
+@pytest.mark.parametrize("url", ["http://example.test/", "ftp://example.test/"])
+def test_https_redirect_handler_rejects_non_https_targets(url):
+    handler = scoreboard_monitor._HTTPSRedirectHandler()
+    source = urllib.request.Request("https://example.test/")
+    with pytest.raises(urllib.error.URLError, match="non-HTTPS redirect"):
+        handler.redirect_request(source, io.BytesIO(), 302, "Found", HTTPMessage(), url)
+
+
+def test_https_redirect_handler_allows_https_targets():
+    handler = scoreboard_monitor._HTTPSRedirectHandler()
+    source = urllib.request.Request("https://example.test/")
+    target = handler.redirect_request(
+        source, io.BytesIO(), 302, "Found", HTTPMessage(), "https://example.test/next"
+    )
+    assert target is not None
+    assert target.full_url == "https://example.test/next"
 
 
 def test_round_name_matches_mixed_id_types_and_falls_back_to_raw_id():
@@ -167,12 +198,12 @@ def test_send_telegram_posts_encoded_and_truncated_message(monkeypatch):
         def __exit__(self, *_args):
             return None
 
-    def fake_urlopen(request, timeout):
+    def fake_open(_opener, request, timeout):
         captured["request"] = request
         captured["timeout"] = timeout
         return Response()
 
-    monkeypatch.setattr(scoreboard_monitor.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(urllib.request.OpenerDirector, "open", fake_open)
 
     scoreboard_monitor.send_telegram("secret-token", -123, "x" * 5000)
 
@@ -246,9 +277,9 @@ def test_main_stays_silent_when_state_is_unchanged(tmp_path, monkeypatch, capsys
         lambda *_args: pytest.fail("unchanged state must not send"),
     )
 
-    assert scoreboard_monitor.main(
-        ["--config", str(config), "--state", str(state)]
-    ) == 0
+    assert (
+        scoreboard_monitor.main(["--config", str(config), "--state", str(state)]) == 0
+    )
     assert capsys.readouterr().out == ""
 
 
@@ -267,9 +298,9 @@ def test_main_sends_change_and_persists_new_state(tmp_path, monkeypatch):
         ),
     )
 
-    assert scoreboard_monitor.main(
-        ["--config", str(config), "--state", str(state)]
-    ) == 0
+    assert (
+        scoreboard_monitor.main(["--config", str(config), "--state", str(state)]) == 0
+    )
 
     cfg = scoreboard_monitor.load_config(config)
     assert state.read_text(encoding="utf-8") == scoreboard_monitor.compute_state(
@@ -301,9 +332,9 @@ def test_main_handles_fetch_and_send_failures_with_timer_friendly_codes(
         "send_telegram",
         lambda *_args: (_ for _ in ()).throw(OSError("telegram down")),
     )
-    assert scoreboard_monitor.main(
-        ["--config", str(config), "--state", str(state)]
-    ) == 1
+    assert (
+        scoreboard_monitor.main(["--config", str(config), "--state", str(state)]) == 1
+    )
     assert state.exists()
     assert "telegram send failed" in capsys.readouterr().err
 
