@@ -57,16 +57,14 @@ repos:
         args: [--fix, --exit-non-zero-on-fix]
       - id: ruff-format
 
-  # Pyright (type checker). Each Python repo gets a [tool.pyright] section
-  # in its pyproject.toml at basic mode. The hook runs ONLY on staged files
-  # (pass_filenames: true) — pre-existing type debt in unchanged files won't
-  # block commits. Full project type check belongs in CI, not pre-commit.
+  # Install Pyright with the hook so it also runs in a fresh CI checkout.
   - repo: local
     hooks:
       - id: pyright
         name: pyright (Python type check, staged files only)
         entry: pyright
-        language: system
+        language: python
+        additional_dependencies: [pyright==1.1.414, pytest]
         types_or: [python, pyi]
 
   # ─────────────────────────────────────────────────────────────
