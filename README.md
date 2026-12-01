@@ -35,18 +35,18 @@ moment it happens instead of refreshing a leaderboard all day.
 This tool reads the public live-scoring API used by the wegolf / iyoupin
 scoring platform:
 
-```
+```text
 https://scoringlive.iyoupin.top/api/wegolf/event/simple/profile?eventId={eventId}&shopId={shopId}
 ```
 
 The response's `data` object includes:
 
-| Field                       | Meaning                                                  |
-| --------------------------- | -------------------------------------------------------- |
-| `data.notice`               | The banner text (weather, suspension, general info)      |
-| `data.eventStatus`          | A status code for the event                              |
-| `data.recentlyEventRoundId` | The id of the round currently in focus                   |
-| `data.rounds[]`             | List of rounds, each `{ eventRoundId, eventRoundName }`  |
+| Field                       | Meaning                                                 |
+| --------------------------- | ------------------------------------------------------- |
+| `data.notice`               | The banner text (weather, suspension, general info)     |
+| `data.eventStatus`          | A status code for the event                             |
+| `data.recentlyEventRoundId` | The id of the round currently in focus                  |
+| `data.rounds[]`             | List of rounds, each `{ eventRoundId, eventRoundName }` |
 
 The tool resolves `recentlyEventRoundId` to a readable round name via
 `data.rounds[]`.
@@ -56,13 +56,13 @@ The tool resolves `recentlyEventRoundId` to a readable round name via
 A public scoreboard page carries both ids in a single query parameter named
 `serid`, formatted as `{shopId}_{eventId}`:
 
-```
+```text
 https://<scoreboard-host>/...?serid={shopId}_{eventId}
 ```
 
 So if a scoreboard link ends in `?serid=12345_67890`:
 
-- `shopId`  = `12345` (the part **before** the underscore)
+- `shopId` = `12345` (the part **before** the underscore)
 - `eventId` = `67890` (the part **after** the underscore)
 
 Put those two values into your config.
@@ -89,13 +89,13 @@ cp config.example.json config.json
 }
 ```
 
-| Field              | Required | Notes                                                                 |
-| ------------------ | -------- | --------------------------------------------------------------------- |
-| `eventId`          | yes      | From the scoreboard `serid` (after the underscore).                   |
-| `shopId`           | yes      | From the scoreboard `serid` (before the underscore).                  |
-| `telegram_chat_id` | yes      | The chat/channel id the bot should message.                           |
-| `watch_fields`     | no       | Fields under `data` to hash; defaults to the three shown above.       |
-| `event_label`      | no       | A friendly name used in the message headline.                         |
+| Field              | Required | Notes                                                           |
+| ------------------ | -------- | --------------------------------------------------------------- |
+| `eventId`          | yes      | From the scoreboard `serid` (after the underscore).             |
+| `shopId`           | yes      | From the scoreboard `serid` (before the underscore).            |
+| `telegram_chat_id` | yes      | The chat/channel id the bot should message.                     |
+| `watch_fields`     | no       | Fields under `data` to hash; defaults to the three shown above. |
+| `event_label`      | no       | A friendly name used in the message headline.                   |
 
 `config.json` is git-ignored so your real ids never get committed.
 
@@ -119,7 +119,7 @@ export TELEGRAM_BOT_TOKEN="123456:ABCdef_your_bot_token_here"
 python3 scoreboard_monitor.py --config config.json --dry-run
 ```
 
-This prints the message it *would* send and exits without contacting Telegram
+This prints the message it _would_ send and exits without contacting Telegram
 and without touching the state file.
 
 ### 4. Run for real
@@ -134,7 +134,7 @@ until the watched fields change.
 
 ### CLI options
 
-```
+```text
 --config PATH    Path to the JSON config (default: config.json)
 --state PATH     Path to the state file (default: <config dir>/scoreboard_monitor.state)
 --dry-run        Print what would be sent and exit; no token required
@@ -222,7 +222,7 @@ Unload it when the event ends:
 ## Notes & limitations
 
 - This watches **status-level** fields, not the full leaderboard. It tells you
-  *that* something changed (play suspended, round rolled over), not the scores.
+  _that_ something changed (play suspended, round rolled over), not the scores.
 - The `notice` banner is whatever the scoring operator publishes; its wording
   and language are out of this tool's control.
 - It depends on the public iyoupin endpoint remaining reachable and
